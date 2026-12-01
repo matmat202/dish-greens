@@ -141,7 +141,17 @@
 
   function nowLine(c, data) {
     const t = data.total;
-    if (c.greened) return `The hills have greened this season (${fmt(c.greened)}).`;
+    // Greened: say when the satellite saw it and how that sat against the rule, which is what
+    // the card was predicting until then (it used to say only "greened this season (Nov 30)").
+    if (c.greened) {
+      const g = c.last && c.last[0] === c.greened ? ` (greenness ${c.last[1].toFixed(2)}; green is ${c.threshold.toFixed(2)})` : '';
+      const head = `The satellite saw the Dish green on ${fmt(c.greened)}${g}`;
+      if (!c.reached) return `${head}, though the rain since August 1 is ${Math.round(c.rain)} mm as of ${fmt(data.rain_last)}, short of the ${t.mm} mm that usually comes first.`;
+      const lag = dayOfSeason(c.greened, c.y) - dayOfSeason(c.reached, c.y), n = Math.abs(lag);
+      const when = `${n} day${n === 1 ? '' : 's'} ${lag < 0 ? 'before' : 'after'} the rain since August passed ${t.mm} mm on ${fmt(c.reached)}`;
+      const vs = lag < t.lag_q1 ? 'sooner than' : lag > t.lag_q3 ? 'later than' : 'inside';
+      return `${head}, ${when}: ${vs} the usual ${t.lag_q1}–${t.lag_q3} days.`;
+    }
     // Past the window with no green: say so, and when the satellite last looked, since its
     // composites run weeks behind and "not green yet" may only mean "not seen yet".
     if (c.prediction && data.rain_last > c.prediction.latest) return `The rain since August passed ${t.mm} mm on ${fmt(c.reached)} and is at ${Math.round(c.rain)} mm as of ${fmt(data.rain_last)}. The hills usually go green ${t.lag_q1}–${t.lag_q3} days after that, a window that closed ${fmt(c.prediction.latest)}, but the satellite has not shown it yet${c.last ? `: its latest view is from ${fmt(c.last[0])}` : ''}.`;
