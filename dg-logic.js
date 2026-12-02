@@ -135,8 +135,12 @@
 
   // When the satellite last looked, so "not green yet" can be read as "not seen yet": its
   // composites land weeks after the days they cover (Nov 5's view arrived around Nov 20).
-  function seen(c) {
-    return c.last ? ` The satellite last saw the Dish on ${fmt(c.last[0])}: not green yet (greenness ${c.last[1].toFixed(2)}; green is ${c.threshold.toFixed(2)}).` : '';
+  // A view from before the rain passed the threshold says nothing against the forecast, so
+  // say so (Dec 2026: the latest view was Nov 10, the rain passed 85 mm on Nov 16).
+  function seen(c, data) {
+    if (!c.last) return '';
+    const what = c.reached && c.last[0] < c.reached ? `, before the rain passed ${data.total.mm} mm: too soon to expect green` : ': not green yet';
+    return ` The satellite last saw the Dish on ${fmt(c.last[0])}${what} (greenness ${c.last[1].toFixed(2)}; green is ${c.threshold.toFixed(2)}).`;
   }
 
   function nowLine(c, data) {
@@ -155,10 +159,10 @@
     // Past the window with no green: say so, and when the satellite last looked, since its
     // composites run weeks behind and "not green yet" may only mean "not seen yet".
     if (c.prediction && data.rain_last > c.prediction.latest) return `The rain since August passed ${t.mm} mm on ${fmt(c.reached)} and is at ${Math.round(c.rain)} mm as of ${fmt(data.rain_last)}. The hills usually go green ${t.lag_q1}–${t.lag_q3} days after that, a window that closed ${fmt(c.prediction.latest)}, but the satellite has not shown it yet${c.last ? `: its latest view is from ${fmt(c.last[0])}` : ''}.`;
-    if (c.prediction) return `The rain since August passed ${t.mm} mm on ${fmt(c.reached)} and is at ${Math.round(c.rain)} mm as of ${fmt(data.rain_last)}. In past seasons the hills went green ${t.lag_q1}–${t.lag_q3} days after that: expect green between ${fmt(c.prediction.soonest)} and ${fmt(c.prediction.latest)}, most likely around ${fmt(c.prediction.likely)}.${seen(c)}`;
+    if (c.prediction) return `The rain since August passed ${t.mm} mm on ${fmt(c.reached)} and is at ${Math.round(c.rain)} mm as of ${fmt(data.rain_last)}. In past seasons the hills went green ${t.lag_q1}–${t.lag_q3} days after that: expect green between ${fmt(c.prediction.soonest)} and ${fmt(c.prediction.latest)}, most likely around ${fmt(c.prediction.likely)}.${seen(c, data)}`;
     const p = pace(data, data.rain_last);
     const by = p.of ? ` By ${fmt(data.rain_last)}, ${p.by} of the last ${p.of} seasons had passed it.` : '';
-    return `${Math.round(c.rain)} mm of rain since August 1, as of ${fmt(data.rain_last)}: ${Math.max(1, Math.round(t.mm - c.rain))} mm short of the ${t.mm} mm that comes before the green.${by} The hills have tended to go green ${t.lag_q1}–${t.lag_q3} days after the season's rain passes it.${seen(c)}`;
+    return `${Math.round(c.rain)} mm of rain since August 1, as of ${fmt(data.rain_last)}: ${Math.max(1, Math.round(t.mm - c.rain))} mm short of the ${t.mm} mm that comes before the green.${by} The hills have tended to go green ${t.lag_q1}–${t.lag_q3} days after the season's rain passes it.${seen(c, data)}`;
   }
 
   const api = { seasonY, dayOfSeason, addDays, fmt, fmtY, colour, cells, complete, predict, current, topUp, pace, rainSoFar, rainScale, headline, nowLine };
