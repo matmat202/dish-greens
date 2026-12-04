@@ -43,8 +43,12 @@
     return '#' + c.map((x) => x.toString(16).padStart(2, '0')).join('');
   }
 
+  // Every view in date order: the 16-day series, then the 8-day quick look (build.py keeps only
+  // its views dated after the series' last, so the two never overlap).
+  const views = (data) => data.series.concat(data.quick || []);
+
   // One season's composites as [dayOfSeason, ndvi].
-  const cells = (data, y) => data.series
+  const cells = (data, y) => views(data)
     .filter(([d]) => seasonY(d) === y).map(([d, v]) => [dayOfSeason(d, y), v]);
 
   const complete = (data) => data.seasons.filter((s) => s.greenup && s.soak);
@@ -60,7 +64,7 @@
   function current(data, today) {
     const y = seasonY(today);
     const row = data.seasons.find((s) => s.y === y) || { y, season: `${y}-${String((y + 1) % 100).padStart(2, '0')}`, soak: null, rain_to_date: 0 };
-    const pts = data.series.filter(([d]) => seasonY(d) === y);
+    const pts = views(data).filter(([d]) => seasonY(d) === y);
     const last = pts.length ? pts[pts.length - 1] : null;
     const thr = data.seasons.filter((s) => s.threshold).map((s) => s.threshold);
     const medThr = thr.length ? thr.slice().sort((a, b) => a - b)[thr.length >> 1] : 0.5;
@@ -165,7 +169,7 @@
     return `${Math.round(c.rain)} mm of rain since August 1, as of ${fmt(data.rain_last)}: ${Math.max(1, Math.round(t.mm - c.rain))} mm short of the ${t.mm} mm that comes before the green.${by} The hills have tended to go green ${t.lag_q1}–${t.lag_q3} days after the season's rain passes it.${seen(c, data)}`;
   }
 
-  const api = { seasonY, dayOfSeason, addDays, fmt, fmtY, colour, cells, complete, predict, current, topUp, pace, rainSoFar, rainScale, headline, nowLine };
+  const api = { views, seasonY, dayOfSeason, addDays, fmt, fmtY, colour, cells, complete, predict, current, topUp, pace, rainSoFar, rainScale, headline, nowLine };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.DG = api;
 })();
