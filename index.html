@@ -79,7 +79,7 @@
   </div>
 
   <h2>Every season since 2000, gold to green</h2>
-  <p class="mute">One row per season, August on the left to July on the right. Each cell is the colour of the grass from a satellite, every <span id="step"></span> days.</p>
+  <p class="mute">One row per season, August on the left to July on the right. Each cell is the colour of the grass from a satellite, every <span id="step"></span> days<span id="step-s2"></span>.</p>
   <svg id="stripes" role="img"></svg>
   <div class="key">
     <span><i class="ramp" id="ramp"></i>dry → green</span>
@@ -272,6 +272,7 @@ fetch('data.json').then((r) => r.json()).then((data) => {
   const inch = (mm) => (mm / 25.4).toFixed(1);
   $('lede2').textContent = `It is not the calendar, and it is not the first storm. It is how much rain has added up: in most years the hills go green ${t.lag_q1}–${t.lag_q3} days after the season's rain passes about ${t.mm} mm (${inch(t.mm)} inches).`;
   $('step').textContent = data.products === 'Terra' ? 16 : 8;
+  if ((data.s2 || []).length) $('step-s2').textContent = `, and from ${DG.fmt(data.s2[0][0])} every clear Sentinel-2 pass (a few days apart)`;
   $('key-total').textContent = `rain since Aug 1 passes ${t.mm} mm`;
   $('failed').textContent = `The first idea was that the first soaking week (${data.rule.soak_mm} mm in ${data.rule.soak_days} days) sets the date. It is a gate, not a clock: in ${st.after_soak} of ${st.n} seasons the green came after it, but anywhere from ${st.lag_min} to ${st.lag_max} days after, and it predicts the green barely better than the calendar (off by ${t.loo.soak.mae} days on average, against ${t.loo.calendar.mae}). The correlation was ${st.r.toFixed(2)}, under the 0.6 this page set itself before looking. The ${t.mm} mm rule was found after that, so it is scored only on seasons it was not fitted to: right within three weeks in ${t.loo.total.within21} of ${t.loo.total.of}.`;
   // The card uses the built data at once, then rain since the build fetched from the same
