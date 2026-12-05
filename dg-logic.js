@@ -133,6 +133,40 @@
     return { max, ticks };
   }
 
+  // Sentinel-2 passes since the build, fetched by the page with the call fetch.py makes (the
+  // Planetary Computer's statistics over data.s2_grass). s2Expr: NDVI on clear pixels, -9 on the
+  // rest; reflectance from processing baseline 04.00 carries +1000, taken off in the sum.
+  const s2Expr = (baseline) => `where((SCL==4)|(SCL==5),(B08-B04)/(B08+B04-${baseline >= '04.00' ? 2000 : 0}),-9)`;
+  // One statistics answer -> [median NDVI of the clear pixels, clear fraction], or null. The
+  // histogram's bins split [-1, 1], so the -9s fall outside it and its counts are the clear ones.
+  function s2Scene(j) {
+    const st = j && j.properties && j.properties.statistics, v = st && Object.values(st)[0];
+    const h = v && v.histogram && v.histogram[0];
+    if (!Array.isArray(h) || !h.length || !(v.count > 0)) return null;
+    const n = h.reduce((a, b) => a + b, 0), w = 2 / h.length;
+    if (!n) return [null, 0];
+    for (let i = 0, acc = 0; i < h.length; acc += h[i], i++) {
+      if (h[i] && acc + h[i] >= n / 2) return [-1 + w * (i + (n / 2 - acc) / h[i]), n / v.count];
+    }
+    return null;
+  }
+  // scenes: [[iso, processing, rawNdvi, clearFraction], ...]. Keeps those dated after the latest
+  // view and at least half clear (build.py's rule), the latest processing of each day, mapped by
+  // build.py's line. Returns data itself when nothing is new, else a copy with s2 extended.
+  function s2TopUp(data, scenes) {
+    const fit = data.s2_agree, all = views(data), after = all.length ? all[all.length - 1][0] : '';
+    if (!fit || !Array.isArray(scenes)) return data;
+    const by = {};
+    for (const sc of scenes) {
+      if (!sc) continue;
+      const [d, proc, v, clear] = sc;
+      if (!(d > after) || typeof v !== 'number' || !isFinite(v) || !(clear >= 0.5)) continue;
+      if (!by[d] || proc > by[d][0]) by[d] = [proc, v];
+    }
+    const add = Object.keys(by).sort().map((d) => [d, Math.round((fit.a + fit.b * by[d][1]) * 1000) / 1000]);
+    return add.length ? { ...data, s2: (data.s2 || []).concat(add) } : data;
+  }
+
   function headline(stats) {
     return `In ${stats.n} seasons the Dish has turned green as early as ${fmt(stats.earliest.greenup)} and as late as ${fmt(stats.latest.greenup)} — ${stats.spread_days} days apart.`;
   }
@@ -169,7 +203,7 @@
     return `${Math.round(c.rain)} mm of rain since August 1, as of ${fmt(data.rain_last)}: ${Math.max(1, Math.round(t.mm - c.rain))} mm short of the ${t.mm} mm that comes before the green.${by} The hills have tended to go green ${t.lag_q1}–${t.lag_q3} days after the season's rain passes it.${seen(c, data)}`;
   }
 
-  const api = { views, seasonY, dayOfSeason, addDays, fmt, fmtY, colour, cells, complete, predict, current, topUp, pace, rainSoFar, rainScale, headline, nowLine };
+  const api = { views, s2Expr, s2Scene, s2TopUp, seasonY, dayOfSeason, addDays, fmt, fmtY, colour, cells, complete, predict, current, topUp, pace, rainSoFar, rainScale, headline, nowLine };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.DG = api;
 })();

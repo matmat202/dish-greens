@@ -285,7 +285,26 @@ fetch('data.json').then((r) => r.json()).then((data) => {
     stripes(d, today);
     scatter(d, today);
   };
+  // Both top-ups move `cur` on, so whichever lands second keeps the other's days.
+  let cur = data;
   now(data);
+  // Sentinel-2 passes since the latest view: the same search and statistics call fetch.py makes,
+  // mapped by build.py's line (DG.s2TopUp). At most 8 scenes; any failure keeps what is drawn.
+  const seen0 = DG.views(data).slice(-1)[0][0];
+  if (data.s2_agree && data.s2_grass && seen0 < today) {
+    const PC = 'https://planetarycomputer.microsoft.com/api', sig = new AbortController(); setTimeout(() => sig.abort(), 20000);
+    const post = (u, b) => fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b), signal: sig.signal })
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)));
+    post(`${PC}/stac/v1/search`, { collections: ['sentinel-2-l2a'], limit: 20, intersects: { type: 'Point', coordinates: [data.place.lon, data.place.lat] },
+      datetime: `${DG.addDays(seen0, 1)}T00:00:00Z/${today}T23:59:59Z` })
+      .then((j) => Promise.all((j.features || []).slice(0, 8).map((f) => post(`${PC}/data/v1/item/statistics?${new URLSearchParams({
+        collection: 'sentinel-2-l2a', item: f.id, expression: DG.s2Expr(f.properties['s2:processing_baseline'] || ''),
+        asset_as_band: 'true', histogram_bins: '400', histogram_range: '-1,1' })}`, { type: 'Feature', properties: {}, geometry: data.s2_grass })
+        .then((st) => { const r = DG.s2Scene(st); return r && [f.properties.datetime.slice(0, 10), f.id.split('_').pop(), r[0], r[1]]; })
+        .catch(() => null))))
+      .then((sc) => { const d = DG.s2TopUp(cur, sc); if (d !== cur) { cur = d; now(cur); $('now').dataset.s2 = d.s2[d.s2.length - 1][0]; } })
+      .catch(() => {});
+  }
   // Finished days only: the archive's value for today is part forecast.
   const from = DG.addDays(data.rain_last, 1), until = DG.addDays(today, -1);
   if (from <= until) {
@@ -295,8 +314,8 @@ fetch('data.json').then((r) => r.json()).then((data) => {
       .then((j) => {
         const t = j.daily && j.daily.time, v = j.daily && j.daily.precipitation_sum;
         if (!Array.isArray(t) || !Array.isArray(v) || t.length !== v.length) return;
-        const d = DG.topUp(data, t.map((x, i) => [x, v[i]]), today);
-        if (d.rain_last !== data.rain_last) { now(d); $('now').dataset.live = d.rain_last; }
+        const d = DG.topUp(cur, t.map((x, i) => [x, v[i]]), today);
+        if (d.rain_last !== cur.rain_last) { cur = d; now(cur); $('now').dataset.live = d.rain_last; }
       })
       .catch(() => {});
   }
