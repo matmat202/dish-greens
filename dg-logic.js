@@ -43,9 +43,9 @@
     return '#' + c.map((x) => x.toString(16).padStart(2, '0')).join('');
   }
 
-  // Every view in date order: the 16-day series, then the 8-day quick look (build.py keeps only
-  // its views dated after the series' last, so the two never overlap).
-  const views = (data) => data.series.concat(data.quick || []);
+  // Every view in date order: the 16-day series, the 8-day quick look, then Sentinel-2 (build.py
+  // keeps each one's views dated after the last of those before it, so they never overlap).
+  const views = (data) => data.series.concat(data.quick || [], data.s2 || []);
 
   // One season's composites as [dayOfSeason, ndvi].
   const cells = (data, y) => views(data)
