@@ -68,9 +68,13 @@
     const last = pts.length ? pts[pts.length - 1] : null;
     const thr = data.seasons.filter((s) => s.threshold).map((s) => s.threshold);
     const medThr = thr.length ? thr.slice().sort((a, b) => a - b)[thr.length >> 1] : 0.5;
-    const greened = row.greenup || (last && last[1] >= medThr ? last[0] : null);
+    // The first view on or after Sep 15 at the threshold, as build.py dates a green-up. It used
+    // to be the latest view, so each later green view moved the date on, and one dip under 0.52
+    // took the green back and put the forecast up again.
+    const first = pts.find(([d, v]) => d >= `${y}-09-15` && v >= medThr) || null;
+    const greened = row.greenup || (first ? first[0] : null);
     const reached = row.total_day && row.total_day <= today ? row.total_day : null;
-    return { y, season: row.season, rain: row.rain_to_date || 0, reached, greened, last, threshold: medThr,
+    return { y, season: row.season, rain: row.rain_to_date || 0, reached, greened, first, last, threshold: medThr,
       prediction: reached && !greened ? predict(data.total, reached) : null };
   }
 
@@ -186,13 +190,14 @@
     // Greened: say when the satellite saw it and how that sat against the rule, which is what
     // the card was predicting until then (it used to say only "greened this season (Nov 30)").
     if (c.greened) {
-      const g = c.last && c.last[0] === c.greened ? ` (greenness ${c.last[1].toFixed(2)}; green is ${c.threshold.toFixed(2)})` : '';
+      const g = c.first && c.first[0] === c.greened ? ` (greenness ${c.first[1].toFixed(2)}; green is ${c.threshold.toFixed(2)})` : '';
       const head = `The satellite saw the Dish green on ${fmt(c.greened)}${g}`;
-      if (!c.reached) return `${head}, though the rain since August 1 is ${Math.round(c.rain)} mm as of ${fmt(data.rain_last)}, short of the ${t.mm} mm that usually comes first.`;
+      const since = c.last && c.last[0] > c.greened ? ` Its latest view, ${fmt(c.last[0])}, reads ${c.last[1].toFixed(2)}.` : '';
+      if (!c.reached) return `${head}, though the rain since August 1 is ${Math.round(c.rain)} mm as of ${fmt(data.rain_last)}, short of the ${t.mm} mm that usually comes first.${since}`;
       const lag = dayOfSeason(c.greened, c.y) - dayOfSeason(c.reached, c.y), n = Math.abs(lag);
       const when = `${n} day${n === 1 ? '' : 's'} ${lag < 0 ? 'before' : 'after'} the rain since August passed ${t.mm} mm on ${fmt(c.reached)}`;
       const vs = lag < t.lag_q1 ? 'sooner than' : lag > t.lag_q3 ? 'later than' : 'inside';
-      return `${head}, ${when}: ${vs} the usual ${t.lag_q1}–${t.lag_q3} days.`;
+      return `${head}, ${when}: ${vs} the usual ${t.lag_q1}–${t.lag_q3} days.${since}`;
     }
     // Past the window with no green: say so, and when the satellite last looked, since its
     // composites run weeks behind and "not green yet" may only mean "not seen yet".
