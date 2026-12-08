@@ -171,6 +171,21 @@
     return add.length ? { ...data, s2: (data.s2 || []).concat(add) } : data;
   }
 
+  // The passes after the latest view that were too cloudy to read (under half clear, or no
+  // clear pixel at all), one date each. Without them the card's "last saw the Dish on Nov 29"
+  // read as a stale page on Dec 8, when two passes had come since (Dec 1: 0% clear, Dec 4: 2%).
+  // A scene that failed to answer (null) is not a cloudy pass: nothing is known about it.
+  function s2Cloudy(data, scenes) {
+    const all = views(data), after = all.length ? all[all.length - 1][0] : '';
+    if (!Array.isArray(scenes)) return [];
+    const out = new Set();
+    for (const sc of scenes) {
+      const [d, , v, clear] = sc || [];   // no date, so `d > after` drops it
+      if (d > after && !(typeof v === 'number' && isFinite(v) && clear >= 0.5)) out.add(d);
+    }
+    return [...out].sort();
+  }
+
   function headline(stats) {
     return `In ${stats.n} seasons the Dish has turned green as early as ${fmt(stats.earliest.greenup)} and as late as ${fmt(stats.latest.greenup)} — ${stats.spread_days} days apart.`;
   }
@@ -182,7 +197,16 @@
   function seen(c, data) {
     if (!c.last) return '';
     const what = c.reached && c.last[0] < c.reached ? `, before the rain passed ${data.total.mm} mm: too soon to expect green` : ': not green yet';
-    return ` The satellite last saw the Dish on ${fmt(c.last[0])}${what} (greenness ${c.last[1].toFixed(2)}; green is ${c.threshold.toFixed(2)}).`;
+    return ` The satellite last saw the Dish on ${fmt(c.last[0])}${what} (greenness ${c.last[1].toFixed(2)}; green is ${c.threshold.toFixed(2)}).${clouded(c, data)}`;
+  }
+  // " The Dec 1 and Dec 4 passes since were too cloudy to see the ground." Only passes after
+  // the view the card names, so a stale list can never contradict it.
+  function clouded(c, data) {
+    const d = (data.s2_cloudy || []).filter((x) => c.last && x > c.last[0]);
+    if (!d.length) return '';
+    if (d.length > 3) return ` All ${d.length} passes since, the latest on ${fmt(d[d.length - 1])}, were too cloudy to see the ground.`;
+    const names = d.map(fmt), list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+    return ` The ${list} pass${d.length === 1 ? ' since was' : 'es since were'} too cloudy to see the ground.`;
   }
 
   function nowLine(c, data) {
@@ -201,14 +225,14 @@
     }
     // Past the window with no green: say so, and when the satellite last looked, since its
     // composites run weeks behind and "not green yet" may only mean "not seen yet".
-    if (c.prediction && data.rain_last > c.prediction.latest) return `The rain since August passed ${t.mm} mm on ${fmt(c.reached)} and is at ${Math.round(c.rain)} mm as of ${fmt(data.rain_last)}. The hills usually go green ${t.lag_q1}–${t.lag_q3} days after that, a window that closed ${fmt(c.prediction.latest)}, but the satellite has not shown it yet${c.last ? `: its latest view is from ${fmt(c.last[0])}` : ''}.`;
+    if (c.prediction && data.rain_last > c.prediction.latest) return `The rain since August passed ${t.mm} mm on ${fmt(c.reached)} and is at ${Math.round(c.rain)} mm as of ${fmt(data.rain_last)}. The hills usually go green ${t.lag_q1}–${t.lag_q3} days after that, a window that closed ${fmt(c.prediction.latest)}, but the satellite has not shown it yet${c.last ? `: its latest view is from ${fmt(c.last[0])}` : ''}.${clouded(c, data)}`;
     if (c.prediction) return `The rain since August passed ${t.mm} mm on ${fmt(c.reached)} and is at ${Math.round(c.rain)} mm as of ${fmt(data.rain_last)}. In past seasons the hills went green ${t.lag_q1}–${t.lag_q3} days after that: expect green between ${fmt(c.prediction.soonest)} and ${fmt(c.prediction.latest)}, most likely around ${fmt(c.prediction.likely)}.${seen(c, data)}`;
     const p = pace(data, data.rain_last);
     const by = p.of ? ` By ${fmt(data.rain_last)}, ${p.by} of the last ${p.of} seasons had passed it.` : '';
     return `${Math.round(c.rain)} mm of rain since August 1, as of ${fmt(data.rain_last)}: ${Math.max(1, Math.round(t.mm - c.rain))} mm short of the ${t.mm} mm that comes before the green.${by} The hills have tended to go green ${t.lag_q1}–${t.lag_q3} days after the season's rain passes it.${seen(c, data)}`;
   }
 
-  const api = { views, s2Expr, s2Scene, s2TopUp, seasonY, dayOfSeason, addDays, fmt, fmtY, colour, cells, complete, predict, current, topUp, pace, rainSoFar, rainScale, headline, nowLine };
+  const api = { views, s2Expr, s2Scene, s2TopUp, s2Cloudy, seasonY, dayOfSeason, addDays, fmt, fmtY, colour, cells, complete, predict, current, topUp, pace, rainSoFar, rainScale, headline, nowLine };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.DG = api;
 })();

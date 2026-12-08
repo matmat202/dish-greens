@@ -303,7 +303,12 @@ fetch('data.json').then((r) => r.json()).then((data) => {
         asset_as_band: 'true', histogram_bins: '400', histogram_range: '-1,1' })}`, { type: 'Feature', properties: {}, geometry: data.s2_grass })
         .then((st) => { const r = DG.s2Scene(st); return r && [f.properties.datetime.slice(0, 10), f.id.split('_').pop(), r[0], r[1]]; })
         .catch(() => null))))
-      .then((sc) => { const d = DG.s2TopUp(cur, sc); if (d !== cur) { cur = d; now(cur); $('now').dataset.s2 = d.s2[d.s2.length - 1][0]; } })
+      .then((sc) => {
+        const d = DG.s2TopUp(cur, sc), cl = DG.s2Cloudy(d, sc);
+        if (d !== cur) { cur = d; now(cur); $('now').dataset.s2 = d.s2[d.s2.length - 1][0]; }
+        // Clouded-out passes since the latest view, so "last saw the Dish on" does not read as stale.
+        if (cl.length) { cur = { ...cur, s2_cloudy: cl }; now(cur); $('now').dataset.cloudy = cl.join(' '); }
+      })
       .catch(() => {});
   }
   // Finished days only: the archive's value for today is part forecast.
