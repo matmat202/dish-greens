@@ -74,7 +74,11 @@
     const first = pts.find(([d, v]) => d >= `${y}-09-15` && v >= medThr) || null;
     const greened = row.greenup || (first ? first[0] : null);
     const reached = row.total_day && row.total_day <= today ? row.total_day : null;
-    return { y, season: row.season, rain: row.rain_to_date || 0, reached, greened, first, last, threshold: medThr,
+    // The season's dry level: the median view before the rain passed the threshold (3+ views),
+    // so the card can say whether the latest reading has moved off it ("up from 0.30").
+    const pre = reached ? pts.filter(([d]) => d < reached).map(([, v]) => v).sort((a, b) => a - b) : [];
+    const dry = pre.length >= 3 ? pre[pre.length >> 1] : null;
+    return { y, season: row.season, rain: row.rain_to_date || 0, reached, greened, first, last, threshold: medThr, dry,
       prediction: reached && !greened ? predict(data.total, reached) : null };
   }
 
@@ -196,8 +200,18 @@
   // say so (Dec 2026: the latest view was Nov 10, the rain passed 85 mm on Nov 16).
   function seen(c, data) {
     if (!c.last) return '';
-    const what = c.reached && c.last[0] < c.reached ? `, before the rain passed ${data.total.mm} mm: too soon to expect green` : ': not green yet';
-    return ` The satellite last saw the Dish on ${fmt(c.last[0])}${what} (greenness ${c.last[1].toFixed(2)}; green is ${c.threshold.toFixed(2)}).${clouded(c, data)}`;
+    const early = c.reached && c.last[0] < c.reached;
+    const what = early ? `, before the rain passed ${data.total.mm} mm: too soon to expect green` : ': not green yet';
+    return ` The satellite last saw the Dish on ${fmt(c.last[0])}${what} (greenness ${c.last[1].toFixed(2)}${early ? '' : moved(c)}; green is ${c.threshold.toFixed(2)}).${clouded(c, data)}`;
+  }
+  // ", up from 0.30 before the rains": how far the latest view has come off the season's dry
+  // level, the one question the card left open ("not green yet" read the same at 0.31 and 0.50).
+  // 0.03 is about twice the Sentinel-2 mapping's error (0.016). It is not a clock: in past
+  // seasons the first such rise after the threshold came 5 to 63 days before the green.
+  function moved(c) {
+    if (c.dry == null || !c.last) return '';
+    // In thousandths, as the views are stored: 0.282 - 0.252 is 0.0299999... in floating point.
+    return Math.round((c.last[1] - c.dry) * 1000) >= 30 ? `, up from ${c.dry.toFixed(2)} before the rains` : `, still at its dry-season ${c.dry.toFixed(2)}`;
   }
   // " The Dec 1 and Dec 4 passes since were too cloudy to see the ground." Only passes after
   // the view the card names, so a stale list can never contradict it.
