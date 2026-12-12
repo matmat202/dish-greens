@@ -223,6 +223,26 @@
     return ` The ${list} pass${d.length === 1 ? ' since was' : 'es since were'} too cloudy to see the ground.`;
   }
 
+  // The satellite's "not green yet" moves the forecast on. Once the latest view is past the
+  // window's soonest day, the past seasons that were also still not green that many days after
+  // the threshold say more than the whole record: when half of them had turned, and how many ran
+  // past the window (2026-12-12: the card still said "most likely around Dec 10" two days after
+  // it, under a Dec 9 view that was not green). Fewer than 5 such seasons say nothing.
+  function still(c, data) {
+    if (!c.prediction || !c.last || c.last[0] < c.prediction.soonest) return null;
+    const k = dayOfSeason(c.last[0], c.y) - dayOfSeason(c.reached, c.y);
+    const lags = complete(data).map((s) => s.total_lag).filter((l) => typeof l === 'number' && l > k).sort((a, b) => a - b);
+    if (lags.length < 5) return null;
+    const half = lags[Math.ceil(lags.length / 2) - 1];
+    return { k, n: lags.length, half, by: addDays(c.reached, half), past: lags.filter((l) => l > data.total.lag_q3).length };
+  }
+  function stillLine(c, data) {
+    const s = still(c, data);
+    if (!s) return '';
+    const over = s.past ? `; ${s.past} of them went past ${fmt(c.prediction.latest)}` : '';
+    return ` In the ${s.n} past seasons still not green ${s.k} days after passing ${data.total.mm} mm, half had turned within ${s.half} days, which this year is ${fmt(s.by)}${over}.`;
+  }
+
   function nowLine(c, data) {
     const t = data.total;
     // Greened: say when the satellite saw it and how that sat against the rule, which is what
@@ -239,14 +259,14 @@
     }
     // Past the window with no green: say so, and when the satellite last looked, since its
     // composites run weeks behind and "not green yet" may only mean "not seen yet".
-    if (c.prediction && data.rain_last > c.prediction.latest) return `The rain since August passed ${t.mm} mm on ${fmt(c.reached)} and is at ${Math.round(c.rain)} mm as of ${fmt(data.rain_last)}. The hills usually go green ${t.lag_q1}–${t.lag_q3} days after that, a window that closed ${fmt(c.prediction.latest)}, but the satellite has not shown it yet${c.last ? `: its latest view is from ${fmt(c.last[0])}` : ''}.${clouded(c, data)}`;
-    if (c.prediction) return `The rain since August passed ${t.mm} mm on ${fmt(c.reached)} and is at ${Math.round(c.rain)} mm as of ${fmt(data.rain_last)}. In past seasons the hills went green ${t.lag_q1}–${t.lag_q3} days after that: expect green between ${fmt(c.prediction.soonest)} and ${fmt(c.prediction.latest)}, most likely around ${fmt(c.prediction.likely)}.${seen(c, data)}`;
+    if (c.prediction && data.rain_last > c.prediction.latest) return `The rain since August passed ${t.mm} mm on ${fmt(c.reached)} and is at ${Math.round(c.rain)} mm as of ${fmt(data.rain_last)}. The hills usually go green ${t.lag_q1}–${t.lag_q3} days after that, a window that closed ${fmt(c.prediction.latest)}, but the satellite has not shown it yet${c.last ? `: its latest view is from ${fmt(c.last[0])}` : ''}.${clouded(c, data)}${stillLine(c, data)}`;
+    if (c.prediction) return `The rain since August passed ${t.mm} mm on ${fmt(c.reached)} and is at ${Math.round(c.rain)} mm as of ${fmt(data.rain_last)}. In past seasons the hills went green ${t.lag_q1}–${t.lag_q3} days after that: expect green between ${fmt(c.prediction.soonest)} and ${fmt(c.prediction.latest)}${still(c, data) ? '' : `, most likely around ${fmt(c.prediction.likely)}`}.${seen(c, data)}${stillLine(c, data)}`;
     const p = pace(data, data.rain_last);
     const by = p.of ? ` By ${fmt(data.rain_last)}, ${p.by} of the last ${p.of} seasons had passed it.` : '';
     return `${Math.round(c.rain)} mm of rain since August 1, as of ${fmt(data.rain_last)}: ${Math.max(1, Math.round(t.mm - c.rain))} mm short of the ${t.mm} mm that comes before the green.${by} The hills have tended to go green ${t.lag_q1}–${t.lag_q3} days after the season's rain passes it.${seen(c, data)}`;
   }
 
-  const api = { views, s2Expr, s2Scene, s2TopUp, s2Cloudy, seasonY, dayOfSeason, addDays, fmt, fmtY, colour, cells, complete, predict, current, topUp, pace, rainSoFar, rainScale, headline, nowLine };
+  const api = { views, s2Expr, s2Scene, s2TopUp, s2Cloudy, seasonY, dayOfSeason, addDays, fmt, fmtY, colour, cells, complete, predict, current, still, topUp, pace, rainSoFar, rainScale, headline, nowLine };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else window.DG = api;
 })();
